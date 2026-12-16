@@ -6,6 +6,7 @@
 # 執行期
 server.pid
 *.log
+saved/
 
 # 依賴（目前零依賴，保留以防日後加入）
 node_modules/

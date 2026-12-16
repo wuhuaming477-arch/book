@@ -11,7 +11,7 @@ const __dirname = path.dirname(__filename);
 
 function loadEnvFile(envPath) {
   if (!fs.existsSync(envPath)) return;
-  for (const rawLine of fs.readFileSync(envPath, 'utf-8')) {
+  for (const rawLine of fs.readFileSync(envPath, 'utf-8').split(/\r?\n/)) {
     const line = rawLine.trim();
     if (!line || line.startsWith('#')) continue;
     const eq = line.indexOf('=');
@@ -182,17 +182,18 @@ async function* streamMock({ prompt }) {
 async function* iterateSse(readable) {
   const reader = readable.getReader();
   const decoder = new TextDecoder('utf-8');
+  const SEP = /\r?\n\r?\n/;
   let buffer = '';
   while (true) {
     const { value, done } = await reader.read();
     if (done) break;
     buffer += decoder.decode(value, { stream: true });
-    let sep;
-    while ((sep = buffer.indexOf('\n\n')) !== -1) {
-      const chunk = buffer.slice(0, sep);
-      buffer = buffer.slice(sep + 2);
+    let m;
+    while ((m = SEP.exec(buffer)) !== null) {
+      const chunk = buffer.slice(0, m.index);
+      buffer = buffer.slice(m.index + m[0].length);
       const dataLines = chunk
-        .split('\n')
+        .split(/\r?\n/)
         .filter((l) => l.startsWith('data:'))
         .map((l) => l.slice(5).trim());
       if (!dataLines.length) continue;
