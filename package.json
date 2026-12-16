@@ -1,0 +1,12 @@
+{
+  "name": "interactive-ebook-shelf",
+  "version": "1.0.0",
+  "private": true,
+  "description": "四本互動電子書：線性代數 / 大模型 / AI 應用 / 多智能體工程（零依賴）",
+  "type": "module",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "verify": "node tools/verify.mjs"
+  }
+}

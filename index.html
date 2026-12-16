@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>互動電子書架</title>
+  <link rel="stylesheet" href="engine/css/reader.css" />
+  <style>
+    .shelf { max-width: 1120px; margin: 0 auto; padding: 56px 24px 96px; }
+    .shelf-head { margin-bottom: 32px; }
+    .shelf-kicker { font: 600 11px/1 var(--font-mono); letter-spacing: .14em; color: var(--accent); text-transform: uppercase; }
+    .shelf-title { font-size: 34px; font-weight: 800; margin: 14px 0 12px; font-family: var(--font-serif); line-height: 1.3; }
+    .shelf-desc { font-size: 15px; color: var(--text-soft); line-height: 1.9; max-width: 72ch; }
+    .shelf-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; }
+    .book-card { display: flex; flex-direction: column; gap: 12px; background: var(--panel); border: 1px solid var(--border); border-radius: 18px; padding: 22px 24px; transition: border-color .15s ease, transform .15s ease; }
+    .book-card:hover { border-color: var(--border-strong); transform: translateY(-2px); }
+    .book-card .mark { width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center; border: 1px solid; }
+    .book-card h2 { font-size: 19px; font-weight: 700; margin: 0; line-height: 1.45; font-family: var(--font-serif); }
+    .book-card p { margin: 0; font-size: 13.5px; color: var(--muted); line-height: 1.8; }
+    .book-stats { display: flex; gap: 14px; font: 600 11px/1 var(--font-mono); color: var(--muted); flex-wrap: wrap; }
+    .book-stats b { color: var(--text); font-size: 15px; display: block; margin-bottom: 4px; }
+    .book-lens { font-size: 12px; color: var(--muted); line-height: 1.75; border-left: 3px solid var(--border-strong); padding-left: 10px; }
+    .book-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: auto; }
+    .shelf-note { margin-top: 28px; font-size: 13px; color: var(--muted); line-height: 1.9; }
+    .shelf-note code { font-family: var(--font-mono); background: var(--panel-2); padding: 1px 6px; border-radius: 5px; }
+  </style>
+</head>
+<body>
+  <div class="shelf">
+    <div class="shelf-head">
+      <div class="shelf-kicker">INTERACTIVE EBOOK SHELF</div>
+      <h1 class="shelf-title">六本會動的電子書</h1>
+      <div class="shelf-desc">
+        每一本都用同一套骨架：四級樹狀抽象（L1 底層驅動器 → L2 章 → L3 概念節 → L4 AI 生成書稿）、
+        每節六欄敘事、雙鏡頭分析、階段軸與骨牌鏈、假設探針模擬器、互動實驗室。
+        閱讀進度、書籤與筆記存在瀏覽器；只有「AI 生成」與「落盤保存」需要啟動本機服務。
+      </div>
+    </div>
+    <div class="shelf-grid" id="shelf"></div>
+    <div class="shelf-note">
+      啟動服務：<code>cd D:\qoder_project\book</code> → <code>npm start</code>（或 <code>node server.js</code>），再開 <code>http://localhost:8090</code>。
+      不想開服務也可以直接雙擊各書的 <code>index.html</code>，離線瀏覽、檢索、筆記、實驗室都照常可用。
+    </div>
+  </div>
+
+  <script>
+    window.SHELF = [];
+    window.BOOK = {};
+  </script>
+  <script src="linear-algebra/data/drivers.js"></script>
+  <script>SHELF.push({ id: 'linear-algebra', meta: window.BOOK.META || null, dims: window.BOOK.DIMENSIONS || [], drivers: window.BOOK.DRIVERS || [] }); window.BOOK = {};</script>
+  <script src="llm-foundations/data/drivers.js"></script>
+  <script>SHELF.push({ id: 'llm-foundations', meta: window.BOOK.META || null, dims: window.BOOK.DIMENSIONS || [], drivers: window.BOOK.DRIVERS || [] }); window.BOOK = {};</script>
+  <script src="ai-applications/data/drivers.js"></script>
+  <script>SHELF.push({ id: 'ai-applications', meta: window.BOOK.META || null, dims: window.BOOK.DIMENSIONS || [], drivers: window.BOOK.DRIVERS || [] }); window.BOOK = {};</script>
+  <script src="multi-agent-megaprojects/data/drivers.js"></script>
+  <script>SHELF.push({ id: 'multi-agent-megaprojects', meta: window.BOOK.META || null, dims: window.BOOK.DIMENSIONS || [], drivers: window.BOOK.DRIVERS || [] }); window.BOOK = {};</script>
+  <script src="web3-dev/data/drivers.js"></script>
+  <script>SHELF.push({ id: 'web3-dev', meta: window.BOOK.META || null, dims: window.BOOK.DIMENSIONS || [], drivers: window.BOOK.DRIVERS || [] }); window.BOOK = {};</script>
+  <script src="american-english/data/drivers.js"></script>
+  <script>SHELF.push({ id: 'american-english', meta: window.BOOK.META || null, dims: window.BOOK.DIMENSIONS || [], drivers: window.BOOK.DRIVERS || [] }); window.BOOK = {};</script>
+
+  <script src="engine/js/lucide.min.js"></script>
+  <script>
+    (function () {
+      var esc = function (s) {
+        return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+      };
+      var root = document.documentElement;
+      var saved = null;
+      try { saved = JSON.parse(localStorage.getItem('ebook:shelf:theme') || 'null'); } catch (e) {}
+      if (saved === 'light') root.classList.add('theme-light');
+
+      var html = window.SHELF.map(function (b) {
+        if (!b.meta) {
+          return '<div class="book-card"><h2>' + esc(b.id) + '</h2><p>內容建置中…</p></div>';
+        }
+        var nodes = b.dims.reduce(function (a, d) { return a + (d.count || 0); }, 0);
+        var progress = [];
+        try { progress = JSON.parse(localStorage.getItem('ebook:v1:' + b.id + ':progress') || '[]'); } catch (e) {}
+        var accent = b.meta.accent || '#38bdf8';
+        return (
+          '<a class="book-card" href="' + esc(b.id) + '/index.html" style="text-decoration:none;color:inherit">' +
+            '<div class="mark" style="color:' + accent + ';border-color:' + accent + '55;background:' + accent + '18"><i data-lucide="' + esc(b.meta.icon || 'book-open') + '"></i></div>' +
+            '<h2>' + esc(b.meta.title) + '</h2>' +
+            '<p>' + esc(b.meta.tagline || '') + '</p>' +
+            '<div class="book-lens">A · ' + esc(b.meta.lensA || '') + '<br/>B · ' + esc(b.meta.lensB || '') + '</div>' +
+            '<div class="book-stats">' +
+              '<span><b>' + b.drivers.length + '</b>驅動器</span>' +
+              '<span><b>' + b.dims.length + '</b>章</span>' +
+              '<span><b>' + nodes + '</b>概念節</span>' +
+              '<span><b>' + progress.length + '</b>已讀</span>' +
+            '</div>' +
+            '<div class="book-foot"><span class="btn primary">進入閱讀</span><span style="font-size:12px;color:var(--muted)">' + esc(b.meta.kicker || '') + '</span></div>' +
+          '</a>'
+        );
+      }).join('');
+      document.getElementById('shelf').innerHTML = html;
+      if (window.lucide) window.lucide.createIcons();
+    })();
+  </script>
+</body>
+</html>
