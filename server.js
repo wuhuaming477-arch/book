@@ -271,6 +271,26 @@ function slugify(input, fallback) {
   return cleaned || fallback;
 }
 
+// 書籍 id 直接當目錄名，不經 slugify（slugify 會吃掉開頭底線）
+function resolveBookDir(book) {
+  if (typeof book !== 'string' || !/^[a-z0-9][a-z0-9-]*$/i.test(book)) return null;
+  const dir = path.join(__dirname, book);
+  if (!dir.startsWith(__dirname) || !fs.existsSync(dir)) return null;
+  return dir;
+}
+
+function readJsonFile(file, fallback) {
+  try {
+    return JSON.parse(fs.readFileSync(file, 'utf-8'));
+  } catch {
+    return fallback;
+  }
+}
+
+function safeId(id) {
+  return String(id || '').replace(/[^a-z0-9_-]/gi, '');
+}
+
 async function handleSave(req, res) {
   let body;
   try {
@@ -282,12 +302,8 @@ async function handleSave(req, res) {
   if (typeof content !== 'string' || !content.trim()) {
     return sendJson(res, 400, { error: 'BAD_REQUEST', message: '缺少要保存的內容。' });
   }
-  // 書籍 id 直接當目錄名，不經 slugify（slugify 會吃掉開頭底線）
-  if (typeof book !== 'string' || !/^[a-z0-9][a-z0-9-]*$/i.test(book)) {
-    return sendJson(res, 400, { error: 'BAD_REQUEST', message: `未知的書籍 id：${book}` });
-  }
-  const bookDir = path.join(__dirname, book);
-  if (!bookDir.startsWith(__dirname) || !fs.existsSync(bookDir)) {
+  const bookDir = resolveBookDir(book);
+  if (!bookDir) {
     return sendJson(res, 400, { error: 'BAD_REQUEST', message: `未知的書籍 id：${book}` });
   }
   const dir = path.join(bookDir, 'saved', kind === 'manuscript' ? 'manuscripts' : 'notes');
@@ -308,6 +324,79 @@ async function handleSave(req, res) {
   return sendJson(res, 200, { ok: true, filename, path: path.relative(__dirname, path.join(dir, filename)) });
 }
 
+// ===== 自訂場景（<book>/saved/scenarios.json）與生成對話（<book>/saved/dialogues/<id>.json）=====
+function bookDirFromUrl(url) {
+  return resolveBookDir(url.searchParams.get('book'));
+}
+
+async function handleScenarios(req, res, url) {
+  const bookDir = bookDirFromUrl(url);
+  if (!bookDir) return sendJson(res, 400, { error: 'BAD_REQUEST', message: '未知的書籍 id。' });
+  const file = path.join(bookDir, 'saved', 'scenarios.json');
+
+  if (req.method === 'GET') return sendJson(res, 200, { items: readJsonFile(file, []) });
+
+  let body;
+  try {
+    body = await readJsonBody(req);
+  } catch (err) {
+    return sendJson(res, 400, { error: 'BAD_REQUEST', message: err.message });
+  }
+  if (!Array.isArray(body.items)) return sendJson(res, 400, { error: 'BAD_REQUEST', message: '缺少 items 陣列。' });
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, JSON.stringify(body.items, null, 2), 'utf-8');
+  return sendJson(res, 200, { ok: true, count: body.items.length });
+}
+
+const DIALOGUE_SUMMARY_KEYS = ['id', 'scenarioId', 'scenarioText', 'title', 'createdAt', 'words', 'turns', 'lineCount', 'cat'];
+
+async function handleDialogues(req, res, url) {
+  const bookDir = bookDirFromUrl(url);
+  if (!bookDir) return sendJson(res, 400, { error: 'BAD_REQUEST', message: '未知的書籍 id。' });
+  const dir = path.join(bookDir, 'saved', 'dialogues');
+  const id = safeId(url.searchParams.get('id'));
+
+  if (req.method === 'GET') {
+    if (id) {
+      const file = path.join(dir, `${id}.json`);
+      if (!fs.existsSync(file)) return sendJson(res, 404, { error: 'NOT_FOUND', message: '找不到這段對話。' });
+      return sendJson(res, 200, { item: readJsonFile(file, null) });
+    }
+    const files = fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => f.endsWith('.json')) : [];
+    const items = files
+      .map((f) => readJsonFile(path.join(dir, f), null))
+      .filter(Boolean)
+      .map((it) => Object.fromEntries(DIALOGUE_SUMMARY_KEYS.map((k) => [k, it[k]])))
+      .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+    return sendJson(res, 200, { items });
+  }
+
+  if (req.method === 'POST') {
+    let body;
+    try {
+      body = await readJsonBody(req);
+    } catch (err) {
+      return sendJson(res, 400, { error: 'BAD_REQUEST', message: err.message });
+    }
+    const item = body.item;
+    if (!item || typeof item !== 'object' || !safeId(item.id)) {
+      return sendJson(res, 400, { error: 'BAD_REQUEST', message: '缺少 item 或 item.id。' });
+    }
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, `${safeId(item.id)}.json`), JSON.stringify(item, null, 2), 'utf-8');
+    return sendJson(res, 200, { ok: true, id: safeId(item.id) });
+  }
+
+  if (req.method === 'DELETE') {
+    if (!id) return sendJson(res, 400, { error: 'BAD_REQUEST', message: '缺少 id。' });
+    const file = path.join(dir, `${id}.json`);
+    if (fs.existsSync(file)) fs.unlinkSync(file);
+    return sendJson(res, 200, { ok: true });
+  }
+
+  return sendJson(res, 405, { error: 'Method Not Allowed' });
+}
+
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
   const pathname = decodeURIComponent(url.pathname);
@@ -323,6 +412,8 @@ const server = http.createServer(async (req, res) => {
   }
   if (req.method === 'POST' && pathname === '/api/ai/stream') return handleAiStream(req, res);
   if (req.method === 'POST' && pathname === '/api/save') return handleSave(req, res);
+  if (pathname === '/api/scenarios') return handleScenarios(req, res, url);
+  if (pathname === '/api/dialogues') return handleDialogues(req, res, url);
   if (req.method !== 'GET' && req.method !== 'HEAD') {
     return sendJson(res, 405, { error: 'Method Not Allowed' });
   }

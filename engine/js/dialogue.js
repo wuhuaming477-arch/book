@@ -23,7 +23,8 @@
   }
 
   function dlgById(id) {
-    return EBOOK.data.dlgById[id] || generated().find((g) => g.id === id) || null;
+    const saved = EBOOK.savedDialogues && EBOOK.savedDialogues.get ? EBOOK.savedDialogues.get(id) : null;
+    return saved || EBOOK.data.dlgById[id] || generated().find((g) => g.id === id) || null;
   }
   EBOOK.resolveDialogue = dlgById;
 
@@ -154,7 +155,7 @@
     `;
   }
 
-  views.dialogue = function () {
+  function presetsHtml() {
     const d = EBOOK.data;
     const s = EBOOK.state;
     if (!d.dialogues.length) return `<div class="empty">這本書沒有情境對話資料。</div>`;
@@ -191,9 +192,20 @@
       ${playerHtml(dlg, dim)}
       ${vocabHtml()}
     `;
+  }
+
+  views.dialogue = function () {
+    if (EBOOK.scenarios && EBOOK.scenarios.owns(EBOOK.state)) return EBOOK.scenarios.render();
+    return presetsHtml();
   };
 
   EBOOK.dialogue = {
+    playerHtml,
+    linesHtml,
+    vocabHtml,
+    presetsHtml,
+    speakerName,
+    dlgById,
     mount(main) {
       const rateEl = main.querySelector('#tts-rate');
       const rateVal = main.querySelector('#tts-rate-val');
@@ -229,6 +241,8 @@
           EBOOK.applySettings();
         });
       }
+
+      if (EBOOK.scenarios) EBOOK.scenarios.mount(main);
     },
   };
 
@@ -531,14 +545,14 @@
     const line = dlg && dlg.lines[Number(el.dataset.line)];
     if (!line || !EBOOK.speech) return;
     const row = el.closest('.dlg-line');
-    EBOOK.speech.speakLines([{ text: line.en, el: row }], { gap: 0 });
+    EBOOK.speech.speakLines([{ text: line.tts || line.en, el: row }], { gap: 0 });
   });
 
   EBOOK.on('speakAll', (el) => {
     const dlg = dlgById(el.dataset.dlg);
     if (!dlg || !EBOOK.speech) return;
     const rows = [...document.querySelectorAll(`.dlg-line[data-dlg="${dlg.id}"]`)];
-    const items = dlg.lines.map((l, i) => ({ text: l.en, el: rows[i] || null }));
+    const items = dlg.lines.map((l, i) => ({ text: l.tts || l.en, el: rows[i] || null }));
     EBOOK.speech.speakLines(items, {
       onLine: (item) => {
         if (item.el && item.el.scrollIntoView) item.el.scrollIntoView({ block: 'nearest' });

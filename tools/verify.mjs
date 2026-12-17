@@ -15,7 +15,7 @@ const DATA_FILES = [
   'data/labs.js',
 ];
 // 對話檔是選用的：只有「美式日常英語」這類書才會有
-const OPTIONAL_FILES = ['data/dialogues.js', 'data/dialogues-part2.js'];
+const OPTIONAL_FILES = ['data/dialogues.js', 'data/dialogues-part2.js', 'data/scenarios.js'];
 const FIELDS = ['oldParadigm', 'disruptionMechanism', 'transitionRisk', 'newOrder', 'powerGame'];
 const MIN_FIELD_LEN = 60;
 const REGISTERS = ['casual', 'neutral', 'formal'];
@@ -66,6 +66,9 @@ function check(bookId) {
   const sim = book.SIM;
   const labs = book.LABS || [];
   const dialogues = book.DIALOGUES || [];
+  const scenarios = book.SCENARIOS || [];
+  const scenarioCats = book.SCENARIO_CATS || [];
+  const scenarioPrompt = book.SCENARIO_PROMPT || '';
   const hasDialogueFile = fs.existsSync(path.join(root, bookId, 'data', 'dialogues.js'));
   if (dims.length < 8 || dims.length > 12) err(`章節數 ${dims.length} 不在 8–12 之間`);
   if (drivers.length < 4 || drivers.length > 8) err(`驅動器數 ${drivers.length} 不在 4–8 之間`);
@@ -235,8 +238,33 @@ function check(bookId) {
     if (dialogues.length < 20) warn(`對話只有 ${dialogues.length} 段，建議至少 20 段`);
   }
 
-  const stats = {
-    drivers: drivers.length,
+  if (scenarios.length || scenarioCats.length) {
+    if (!scenarios.length) err('有 SCENARIO_CATS 但沒有 SCENARIOS');
+    if (!scenarioCats.length) err('有 SCENARIOS 但沒有 SCENARIO_CATS');
+    if (scenarios.length < 300) err(`場景只有 ${scenarios.length} 個，預期至少 300 個`);
+    if (!scenarioPrompt.includes('[填入下方任一場景]')) err('SCENARIO_PROMPT 缺少 [填入下方任一場景] 佔位符，生成時無法自動組裝');
+
+    const catIds = new Set(scenarioCats.map((c) => c.id));
+    const scnIds = new Set();
+    const perCat = {};
+    for (const s of scenarios) {
+      const where = `場景 ${s.id || '?'}`;
+      if (!s.id) err(`${where} 缺少 id`);
+      else if (scnIds.has(s.id)) err(`${where} 的 id 重複`);
+      else scnIds.add(s.id);
+      if (typeof s.text !== 'string' || s.text.trim().length < 15) err(`${where} 的描述過短或缺少`);
+      else if (/\.\.\.|…{2,}|TODO|待補|佔位/.test(s.text)) err(`${where} 的描述含佔位符`);
+      if (!catIds.has(s.cat)) err(`${where} 的分類 ${s.cat} 不存在於 SCENARIO_CATS`);
+      else perCat[s.cat] = (perCat[s.cat] || 0) + 1;
+    }
+    for (const c of scenarioCats) {
+      if (c.count != null && perCat[c.id] !== c.count) {
+        err(`分類 ${c.id} 的 count=${c.count} 與實際場景數 ${perCat[c.id] || 0} 不符`);
+      }
+    }
+  }
+
+  const stats = {    drivers: drivers.length,
     dims: dims.length,
     nodes: nodes.length,
     phases: phases.length,
@@ -245,6 +273,7 @@ function check(bookId) {
     attractors: sim?.attractors?.length || 0,
     labs: labs.length,
     dialogues: dialogues.length,
+    scenarios: scenarios.length,
     chars: nodes.reduce((acc, n) => acc + FIELDS.reduce((a, f) => a + (n[f]?.length || 0), 0), 0),
   };
   return { bookId, errors, warnings, stats };

@@ -22,11 +22,12 @@
     ].join('\n');
   }
 
-  async function stream({ prompt, system, onDelta }) {
+  async function stream({ prompt, system, onDelta, signal }) {
     const res = await fetch('/api/ai/stream', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ prompt, systemInstruction: system }),
+      signal,
     });
     if (!res.ok) {
       let msg = `HTTP ${res.status}`;

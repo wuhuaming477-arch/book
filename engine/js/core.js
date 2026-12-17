@@ -156,6 +156,9 @@
     data.sim = book.SIM || null;
     data.labs = book.LABS || [];
     data.dialogues = book.DIALOGUES || [];
+    data.scenarios = book.SCENARIOS || [];
+    data.scenarioCats = book.SCENARIO_CATS || [];
+    data.scenarioPrompt = book.SCENARIO_PROMPT || '';
 
     data.dimById = Object.fromEntries(data.dims.map((d) => [d.id, d]));
     data.nodeById = Object.fromEntries(data.nodes.map((n) => [n.id, n]));
@@ -176,6 +179,7 @@
     if (!s.nodeId || !data.nodeById[s.nodeId]) s.nodeId = data.nodeOrder[0] ? data.nodeOrder[0].id : null;
     if (!s.phaseId || !data.phaseById[s.phaseId]) s.phaseId = data.phases[0] ? data.phases[0].id : null;
     if (!s.dlgId || !EBOOK.resolveDialogue(s.dlgId)) s.dlgId = data.dialogues[0] ? data.dialogues[0].id : null;
+    if (!data.scenarios.length) s.dlgMode = 'presets';
 
     // 持久化資料同樣要等知道 book id 之後才讀，否則會讀到別本書的 key
     Object.assign(EBOOK.settings, store.get('settings', {}));
@@ -253,6 +257,9 @@
     dock: 'ai',
     labId: null,
     dlgId: null,
+    dlgMode: 'library',
+    scnId: null,
+    scnCat: 'all',
   };
 
   EBOOK.progress = new Set(store.get('progress', []));
@@ -305,6 +312,9 @@
     put('driver', state.driverId);
     put('lab', state.labId);
     put('dlg', state.dlgId);
+    put('mode', state.dlgMode);
+    put('scn', state.scnId);
+    put('cat', state.scnCat);
     const next = `#${params.toString()}`;
     if (next !== location.hash) history.replaceState(null, '', next);
   }
@@ -329,6 +339,9 @@
     if (h.driver && data.driverById[h.driver]) s.driverId = Number(h.driver);
     if (h.lab) s.labId = h.lab;
     if (h.dlg && EBOOK.resolveDialogue(h.dlg)) s.dlgId = h.dlg;
+    if (h.mode && data.scenarios.length) s.dlgMode = h.mode;
+    if (h.scn) s.scnId = h.scn;
+    if (h.cat) s.scnCat = h.cat;
   };
 
   EBOOK.openNode = function (nodeId, opts) {
