@@ -128,13 +128,8 @@
       </div>`;
     pop.hidden = false;
 
-    const rect = anchor ? anchor.getBoundingClientRect() : { top: 120, left: 200, bottom: 140, width: 0 };
-    const w = pop.offsetWidth || 380;
-    const left = Math.min(window.innerWidth - w - 12, Math.max(12, rect.left));
-    const top = Math.min(window.innerHeight - 80, Math.max(12, rect.bottom + 8));
-    pop.style.left = `${left}px`;
-    pop.style.top = `${top}px`;
-    pop.style.maxHeight = `${Math.max(240, window.innerHeight - top - 16)}px`;
+    EBOOK.popup.place(pop, anchor);
+    EBOOK.popup.draggable(pop);
     if (window.lucide) window.lucide.createIcons();
   }
 
@@ -305,8 +300,7 @@
   EBOOK.on('noteFromSelection', () => {
     document.getElementById('sel-toolbar').classList.remove('show');
     if (!pending) return;
-    const anchor = document.getElementById('main');
-    openPop({ nodeId: pending.nodeId, field: pending.field, quote: pending.text, text: '' }, anchor);
+    openPop({ nodeId: pending.nodeId, field: pending.field, quote: pending.text, text: '' }, pending.rect);
     window.getSelection()?.removeAllRanges();
   });
 

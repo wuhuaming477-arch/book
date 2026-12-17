@@ -141,6 +141,69 @@
 
   EBOOK.utils = { esc, uid, debounce, fmtDate, toast, download, mdLite, highlight, snippet };
 
+  // ---------- 浮動彈層：貼著錨點擺放、可拖曳 ----------
+  // anchor 可以是元素、DOMRect，或 null（置中於視窗上方）
+  function placePopup(pop, anchor) {
+    const pad = 12;
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    let target =
+      anchor && typeof anchor.getBoundingClientRect === 'function'
+        ? anchor.getBoundingClientRect()
+        : anchor && typeof anchor.top === 'number'
+          ? anchor
+          : null;
+    // 整塊容器（例如 #main）不是真錨點；錨點捲出畫面時也沒得貼
+    if (target && (target.width > vw * 0.6 || target.bottom < 0 || target.top > vh)) target = null;
+    const w = pop.offsetWidth || 400;
+    let left = target ? target.right + 10 : (vw - w) / 2;
+    if (target && left + w > vw - pad) left = target.left - w - 10;
+    left = Math.min(vw - w - pad, Math.max(pad, left));
+    // 先量自然高度，再決定要不要往上移，確保整個彈層留在畫面內
+    const want = Math.min(pop.offsetHeight || 0, Math.max(240, vh - pad * 2));
+    const top = Math.max(pad, Math.min(target ? target.top - 6 : 72, vh - pad - want));
+    pop.style.left = `${left}px`;
+    pop.style.top = `${top}px`;
+    pop.style.maxHeight = `${Math.max(200, vh - top - pad)}px`;
+  }
+
+  function draggablePopup(pop) {
+    if (!pop || pop.dataset.dragBound) return;
+    pop.dataset.dragBound = '1';
+    let start = null;
+    pop.addEventListener('pointerdown', (e) => {
+      const head = e.target.closest('.note-pop-head');
+      if (!head || e.target.closest('button, input, textarea, a')) return;
+      const r = pop.getBoundingClientRect();
+      start = { x: e.clientX, y: e.clientY, left: r.left, top: r.top };
+      head.setPointerCapture(e.pointerId);
+      e.preventDefault();
+    });
+    pop.addEventListener('pointermove', (e) => {
+      if (!start) return;
+      const left = Math.min(window.innerWidth - 80, Math.max(80 - pop.offsetWidth, start.left + e.clientX - start.x));
+      const top = Math.min(window.innerHeight - 44, Math.max(0, start.top + e.clientY - start.y));
+      pop.style.left = `${left}px`;
+      pop.style.top = `${top}px`;
+      pop.style.maxHeight = `${Math.max(200, window.innerHeight - top - 12)}px`;
+    });
+    const stop = () => {
+      start = null;
+    };
+    pop.addEventListener('pointerup', stop);
+    pop.addEventListener('pointercancel', stop);
+    // 焦點在彈層內的輸入框時，全域 Esc 會被略過，因此在這裡自己處理關閉
+    pop.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape') return;
+      e.stopPropagation();
+      const closeBtn = pop.querySelector('.note-pop-head [data-act^="close"]');
+      if (closeBtn) closeBtn.click();
+      else pop.hidden = true;
+    });
+  }
+
+  EBOOK.popup = { place: placePopup, draggable: draggablePopup };
+
   // ---------- 資料存取 ----------
   const data = {};
   EBOOK.data = data;

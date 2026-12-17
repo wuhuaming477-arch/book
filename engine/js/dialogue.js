@@ -256,6 +256,7 @@
       dlgId: line.dataset.dlg,
       lineIdx: Number(line.dataset.line),
       lineText: enEl ? enEl.textContent : '',
+      rect: info.rect,
     };
     return `
       <button class="btn small" data-act="speakSelection">${icon('volume-2')}<span>朗讀</span></button>
@@ -295,13 +296,8 @@
       </div>`;
     pop.hidden = false;
 
-    const rect = anchor ? anchor.getBoundingClientRect() : { top: 120, left: 200, bottom: 140 };
-    const w = pop.offsetWidth || 420;
-    const left = Math.min(window.innerWidth - w - 12, Math.max(12, rect.left));
-    const top = Math.min(window.innerHeight - 80, Math.max(12, rect.bottom + 8));
-    pop.style.left = `${left}px`;
-    pop.style.top = `${top}px`;
-    pop.style.maxHeight = `${Math.max(260, window.innerHeight - top - 16)}px`;
+    EBOOK.popup.place(pop, anchor);
+    EBOOK.popup.draggable(pop);
     if (window.lucide) window.lucide.createIcons();
   }
 
@@ -575,7 +571,7 @@
   EBOOK.on('vocabExplain', () => {
     if (!lastSel) return;
     document.getElementById('sel-toolbar').classList.remove('show');
-    openVocab({ word: lastSel.text, dlgId: lastSel.dlgId, lineText: lastSel.lineText }, document.getElementById('main'));
+    openVocab({ word: lastSel.text, dlgId: lastSel.dlgId, lineText: lastSel.lineText }, lastSel.rect);
     generateVocab('explain');
   });
 
